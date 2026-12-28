@@ -56,7 +56,7 @@ void void_reconfigure_base(AppData *app, const char *TARGETDIR) {
     run_sync(app, "chroot %s xbps-install -Syu --repository=https://repo-de.voidlinux.org/current/ --repository=https://github.com/Neko-Void-Linux/repo-neko/releases/download/stable xbps", TARGETDIR);
    /* run_sync(app, "chroot %s xbps-install -Syu --repository=https://repo-de.voidlinux.org/current/ --repository=https://github.com/Neko-Void-Linux/repo-neko/releases/download/stable", TARGETDIR);
 */
-    run_sync(app, "chroot %s xbps-install -Syu --repository=https://repo-de.voidlinux.org/current/ --repository=https://github.com/Neko-Void-Linux/repo-neko/releases/download/stable kyoz soar-git git curl neko-themes Neko-Wizard xmirror ntfs-3g vouru", TARGETDIR);
+    run_sync(app, "chroot %s xbps-install -Syu --repository=https://repo-de.voidlinux.org/current/ --repository=https://github.com/Neko-Void-Linux/repo-neko/releases/download/stable kyoz soar git curl neko-themes Neko-Wizard xmirror ntfs-3g vouru", TARGETDIR);
 }
 
 /* ------------------------------------------------------------------ *

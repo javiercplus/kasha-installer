@@ -15,7 +15,7 @@ const char* get_loc(const char *key, int lang) {
 
     const char **langs = get_available_langs();
     lang = (lang >= 0) ? lang : 0;
-    if (lang >= 3) lang = 0;  // safety
+    if (lang >= get_lang_count()) lang = 0;  // safety
 
     const char *code = langs[lang];
     const LangInfo *li = get_lang(code);

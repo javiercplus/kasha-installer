@@ -48,7 +48,8 @@ SRCS_COMMON = src/core/main.c \
               src/i18n/lang_manager.c \
               src/i18n/lang_en.c \
               src/i18n/lang_es.c \
-              src/i18n/lang_ja.c
+              src/i18n/lang_ja.c \
+              src/i18n/lang_it.c
 
 # -----------------------------------------------------------------------
 # Exclusive Void Linux module (xbps, repo keys, xbps-reconfigure...)

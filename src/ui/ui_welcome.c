@@ -68,6 +68,7 @@ GtkWidget* create_welcome_page(AppData *app) {
     gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_lang), "English");
     gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_lang), "Español");
     gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_lang), "日本語");
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(combo_lang), "Italiano");
     
     gtk_combo_box_set_active(GTK_COMBO_BOX(combo_lang), 0);
     g_signal_connect(combo_lang, "changed", G_CALLBACK(on_lang_changed), app);

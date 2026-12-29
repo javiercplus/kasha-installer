@@ -16,7 +16,7 @@ static const char* get_part_loc(const char *key, AppData *app) {
     const char **langs = get_available_langs();
     int lang_idx = app->current_lang;
     if (lang_idx < 0) lang_idx = 0;
-    if (lang_idx >= 3) lang_idx = 0;
+    if (lang_idx >= get_lang_count()) lang_idx = 0;
     const LangInfo *li = get_lang(langs[lang_idx]);
     if (!li) return key;
     

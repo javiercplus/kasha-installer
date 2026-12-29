@@ -22,16 +22,16 @@ int step_finalize(AppData *app, const char *TARGETDIR) {
     run_sync(app, "umount -R %s", TARGETDIR);
 
     // CLOSE LUKS DEVICES
-    gboolean has_crypto = FALSE;
     GSList *chk = app->part_config_list;
     while(chk) {
-        if(((PartitionConfig*)chk->data)->encrypt) has_crypto = TRUE;
+        PartitionConfig *pc = (PartitionConfig*)chk->data;
+        if(pc->encrypt && pc->device) {
+            gchar *mapper_name = g_path_get_basename(pc->device);
+            log_to_ui_printf(app, "Closing encrypted device %s...", mapper_name);
+            run_sync(app, "cryptsetup close %s 2>/dev/null || true", mapper_name);
+            g_free(mapper_name);
+        }
         chk = chk->next;
-    }
-
-    if (has_crypto) {
-        log_to_ui(app, "Closing encrypted devices...", 0.98);
-        run_sync(app, "cryptsetup close cryptroot 2>/dev/null || true");
     }
     return 0;
 }

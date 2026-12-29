@@ -26,38 +26,36 @@ void bootloader_config_luks(AppData *app, const char *TARGETDIR) {
         log_to_ui(app, "Separate unencrypted /boot detected: passphrase will be asked by the initramfs.", 0.911);
     }
 
+    gboolean keyfile_created = FALSE;
     GSList *f = app->part_config_list;
     while(f) {
         PartitionConfig *c = (PartitionConfig*)f->data;
-        if (c->encrypt && strcmp(c->mountpoint, "/") == 0 && c->luks_uuid) {
+        if (c->encrypt && c->luks_uuid) {
             log_to_ui_printf(app, "Setting GRUB LUKS UUID: %s", c->luks_uuid);
 
-            run_sync(app, "sed -i '/GRUB_ENABLE_CRYPTODISK/d' %s/etc/default/grub", TARGETDIR);
-            if (!unencrypted_boot) {
-                // /boot lives inside the encrypted root: GRUB must unlock it
-                run_sync(app, "echo 'GRUB_ENABLE_CRYPTODISK=y' >> %s/etc/default/grub", TARGETDIR);
+            if (strcmp(c->mountpoint, "/") == 0) {
+                run_sync(app, "sed -i '/GRUB_ENABLE_CRYPTODISK/d' %s/etc/default/grub", TARGETDIR);
+                if (!unencrypted_boot) {
+                    run_sync(app, "echo 'GRUB_ENABLE_CRYPTODISK=y' >> %s/etc/default/grub", TARGETDIR);
+                }
             }
 
-            // Set rd.luks.uuid for dracut to find and unlock the LUKS device.
-            // Per the Void handbook: rd.luks.uuid=<UUID> tells the initramfs
-            // which device to unlock at boot.
             run_sync(app, "sed -i 's|GRUB_CMDLINE_LINUX_DEFAULT=\"|GRUB_CMDLINE_LINUX_DEFAULT=\"rd.luks.uuid=%s |' %s/etc/default/grub", c->luks_uuid, TARGETDIR);
 
             if (unencrypted_boot) {
-                // Make sure no stale keyfile is left on the plain /boot
                 run_sync(app, "rm -f %s/boot/volume.key", TARGETDIR);
                 f = f->next;
                 continue;
             }
 
-            // Generate a random keyfile to avoid entering the passphrase twice
-            // (once for GRUB, once for the initramfs).  Per the Void handbook:
-            //   dd bs=1 count=64 if=/dev/urandom of=/boot/volume.key
-            //   cryptsetup luksAddKey /dev/sdXn /boot/volume.key
-            log_to_ui(app, "Generating LUKS volume key for auto-unlock...", 0.912);
-            run_sync(app, "dd bs=1 count=64 if=/dev/urandom of=%s/boot/volume.key 2>/dev/null", TARGETDIR);
+            if (!keyfile_created) {
+                log_to_ui(app, "Generating LUKS volume key for auto-unlock...", 0.912);
+                run_sync(app, "dd bs=1 count=64 if=/dev/urandom of=%s/boot/volume.key 2>/dev/null", TARGETDIR);
+                run_sync(app, "chmod 000 %s/boot/volume.key", TARGETDIR);
+                run_sync(app, "chmod -R g-rwx,o-rwx %s/boot", TARGETDIR);
+                keyfile_created = TRUE;
+            }
 
-            // Add the key to the LUKS volume using a tempfile with the passphrase
             if (c->luks_pass && c->original_device) {
                 char keyfile[64];
                 snprintf(keyfile, sizeof(keyfile), "/tmp/luks_addkey_XXXXXX");
@@ -70,10 +68,6 @@ void bootloader_config_luks(AppData *app, const char *TARGETDIR) {
                     unlink(keyfile);
                 }
             }
-
-            // Protect the keyfile and /boot directory
-            run_sync(app, "chmod 000 %s/boot/volume.key", TARGETDIR);
-            run_sync(app, "chmod -R g-rwx,o-rwx %s/boot", TARGETDIR);
         }
         f = f->next;
     }
@@ -94,8 +88,11 @@ int bootloader_install_grub(AppData *app, const char *TARGETDIR, const char *dis
         /* Install GRUB into a named EFI directory (EFI/<ID>) so a proper
          * NVRAM boot entry can be registered below. */
         if (run_sync(app, "chroot %s grub-install --target=%s --efi-directory=/boot/efi --bootloader-id=%s --recheck", TARGETDIR, app->efi_target, KASHA_BOOTLOADER_ID) != 0) {
-            log_to_ui(app, "ERROR: grub-install (EFI) failed! Check that the EFI partition is mounted at /boot/efi.", 0.0);
-            return -1;
+            log_to_ui(app, "Warning: grub-install NVRAM registration failed; retrying with --no-nvram...", 0.91);
+            if (run_sync(app, "chroot %s grub-install --target=%s --efi-directory=/boot/efi --bootloader-id=%s --recheck --no-nvram", TARGETDIR, app->efi_target, KASHA_BOOTLOADER_ID) != 0) {
+                log_to_ui(app, "ERROR: grub-install (EFI) failed! Check that the EFI partition is mounted at /boot/efi.", 0.0);
+                return -1;
+            }
         }
 
         /* Also install the removable fallback (EFI/BOOT/BOOTX64.EFI) so the

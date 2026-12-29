@@ -421,6 +421,9 @@ void show_partition_dialog(AppData *app, PartitionConfig *edit_conf) {
         const gchar *mp = gtk_entry_get_text(GTK_ENTRY(entry_mp_w));
         gboolean fmt = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(chk_fmt));
         gboolean encrypt = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(chk_encrypt));
+        if (mp && strcmp(mp, "/boot/efi") == 0) {
+            encrypt = FALSE; /* EFI System Partition must remain unencrypted for UEFI firmware */
+        }
         const gchar *pass = gtk_entry_get_text(GTK_ENTRY(entry_pass));
         const gchar *pass_conf = gtk_entry_get_text(GTK_ENTRY(entry_pass_conf));
 

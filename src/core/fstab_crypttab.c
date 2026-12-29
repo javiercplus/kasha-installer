@@ -134,7 +134,9 @@ void generate_crypttab(AppData *app, const char *target_dir) {
     while (l) {
         PartitionConfig *conf = (PartitionConfig*)l->data;
         if (conf->encrypt && conf->luks_pass && conf->luks_uuid) {
-            fprintf(fp, "cryptroot UUID=%s %s luks\n", conf->luks_uuid, key_file);
+            gchar *mapper_name = g_path_get_basename(conf->device);
+            fprintf(fp, "%s UUID=%s %s luks\n", mapper_name, conf->luks_uuid, key_file);
+            g_free(mapper_name);
         }
         l = l->next;
     }

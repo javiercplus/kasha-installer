@@ -65,7 +65,8 @@ int step_format_and_mount(AppData *app, const char *TARGETDIR) {
     GSList *l_luks = app->part_config_list;
     while(l_luks) {
         PartitionConfig *conf = (PartitionConfig*)l_luks->data;
-        if (conf->encrypt && conf->luks_pass) {
+        if (conf->encrypt && conf->luks_pass &&
+            (!conf->mountpoint || strcmp(conf->mountpoint, "/boot/efi") != 0)) {
             log_to_ui_printf(app, "Encrypting %s...", conf->device);
 
             char keyfile[64];
@@ -116,9 +117,11 @@ int step_format_and_mount(AppData *app, const char *TARGETDIR) {
                 return -1;
             }
 
-            // 2. Open LUKS
+            // 2. Open LUKS (use "cryptroot" for /, unique "crypt_<dev>" for others)
             char *dev_base = g_path_get_basename(conf->device);
-            char *mapper_name = g_strdup_printf("cryptroot"); // Use cryptroot for compatibility
+            char *mapper_name = (strcmp(conf->mountpoint, "/") == 0)
+                ? g_strdup("cryptroot")
+                : g_strdup_printf("crypt_%s", dev_base);
             char *cmd_open = g_strdup_printf("cryptsetup open --key-file=%s %s %s", keyfile, conf->device, mapper_name);
 
             if (run_sync(app, cmd_open) != 0) {

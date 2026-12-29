@@ -91,9 +91,9 @@ int bootloader_install_grub(AppData *app, const char *TARGETDIR, const char *dis
 #else
         log_to_ui(app, "[Universal] grub EFI package must be pre-installed in the base image.", 0.91);
 #endif
-        /* Install GRUB into a named EFI directory (EFI/NekoVoid) so a proper
-         * "NekoVoid" NVRAM boot entry can be registered below. */
-        if (run_sync(app, "chroot %s grub-install --target=%s --efi-directory=/boot/efi --bootloader-id=NekoVoid --recheck", TARGETDIR, app->efi_target) != 0) {
+        /* Install GRUB into a named EFI directory (EFI/<ID>) so a proper
+         * NVRAM boot entry can be registered below. */
+        if (run_sync(app, "chroot %s grub-install --target=%s --efi-directory=/boot/efi --bootloader-id=%s --recheck", TARGETDIR, app->efi_target, KASHA_BOOTLOADER_ID) != 0) {
             log_to_ui(app, "ERROR: grub-install (EFI) failed! Check that the EFI partition is mounted at /boot/efi.", 0.0);
             return -1;
         }
@@ -122,12 +122,12 @@ int bootloader_install_grub(AppData *app, const char *TARGETDIR, const char *dis
             "fi; "
             "EFI_PART=$(echo \"$EFI_DEV\" | grep -oP 'nvme\\d+n\\d+p\\K\\d+$|sd\\w\\K\\d+$'); "
             "EFI_DISK=$(echo \"$EFI_DEV\" | grep -oP '^/dev/(nvme\\d+n\\d+|sd[a-z])'); "
-            "for n in $(efibootmgr 2>/dev/null | sed -n \"s/^Boot\\([0-9A-Fa-f]\\{4\\}\\)[^A-Za-z]*NekoVoid.*/\\1/p\"); do "
+            "for n in $(efibootmgr 2>/dev/null | sed -n \"s/^Boot\\([0-9A-Fa-f]\\{4\\}\\)[^A-Za-z]*%s.*/\\1/p\"); do "
             "  efibootmgr -b \"$n\" -B >/dev/null 2>&1; "
             "done; "
             "efibootmgr --create --disk \"$EFI_DISK\" --part \"$EFI_PART\" "
-            "--label \"NekoVoid\" --loader \"\\\\EFI\\\\NekoVoid\\\\%s\"'",
-            TARGETDIR, grub_efi_file);
+            "--label \"%s\" --loader \"\\\\EFI\\\\%s\\\\%s\"'",
+            TARGETDIR, KASHA_BOOTLOADER_ID, KASHA_BOOTLOADER_ID, KASHA_BOOTLOADER_ID, grub_efi_file);
 
         /* Non-fatal: the removable fallback still boots if this fails. */
         if (run_sync(app, "%s", efiboot_cmd) != 0)
@@ -274,8 +274,7 @@ void bootloader_dracut_luks(AppData *app, const char *TARGETDIR) {
     /* --- Void Linux: install base-system-dracut and reconfigure with xbps --- */
     void_install_dracut_luks(app, TARGETDIR);
 #else
-    /* --- Universal: regenerate initramfs directly with dracut --- */
-    run_sync(app, "chroot %s sh -c 'for kver in $(ls /usr/lib/modules/); do "
-             "dracut --no-hostonly --force /boot/initramfs-${kver}.img ${kver}; done'", TARGETDIR);
+    /* --- Universal: regenerate initramfs using the target distro's tool --- */
+    universal_rebuild_initramfs(app, TARGETDIR);
 #endif
 }

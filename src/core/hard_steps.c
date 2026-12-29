@@ -30,60 +30,38 @@ int step_install_base_system(AppData *app, const char *TARGETDIR) {
     }
 #endif
 
-    /* 1. Copy live rootfs via tar */
     if (install_base_copy_rootfs(app, TARGETDIR) != 0)
         return -1;
 
-    /* 2. Fix ownership/permissions of system directories */
     install_base_fix_permissions(app, TARGETDIR);
-
-    /* 3. Remove live-only files */
     install_base_cleanup_live(app, TARGETDIR);
-
-    /* 4. Bind-mount /dev, /proc, /sys */
     install_base_mount_vfs(app, TARGETDIR);
-
-    /* 5. Install cryptsetup + XBPS keys if encryption is needed */
     install_base_crypto(app, TARGETDIR);
-
-    /* 6. Rebuild initramfs (generic, with AHCI) */
     install_base_initramfs(app, TARGETDIR);
 
     return 0;
 }
 
 int step_configure_system(AppData *app, const char *TARGETDIR, const gchar *hostname, const gchar *locale, const gchar *root_pass, const gchar *user_login, const gchar *user_fullname, const gchar *user_pass, gboolean autologin) {
-
-    /* 1. Remove live user, clean machine-id, copy NM connections */
     config_sys_remove_live_user(app, TARGETDIR);
-
-    /* 2. Set hostname, locale, patch regional translations */
     config_sys_locale_and_hostname(app, TARGETDIR, hostname, locale);
-
-    /* 3. Configure keyboard for console, X11, Wayland */
     config_sys_keyboard(app, TARGETDIR);
-
-    /* 4. Set timezone */
     config_sys_timezone(app, TARGETDIR);
 
 #ifdef HAS_DESKTOP_TAB
-    /* 5. Install desktop environment (before user creation for /etc/skel) */
+    /* Must run before user creation so /etc/skel is populated */
     config_sys_desktop_env(app, TARGETDIR);
 #endif
 
-    /* 6. Create root password, user account, groups, XDG dirs */
     if (config_sys_create_user(app, TARGETDIR, locale, root_pass,
                                user_login, user_fullname, user_pass) != 0)
         return -1;
 
-    /* 7. Configure privilege manager (doas or sudo) */
     config_sys_privileges(app, TARGETDIR, user_login);
-
-    /* 8. Generate fstab and crypttab */
     generate_fstab(app, TARGETDIR);
     generate_crypttab(app, TARGETDIR);
 
-    /* 9. Configure autologin (MUST be last — nothing below touches DM config) */
+    /* Must be last so nothing below touches DM config */
     config_sys_autologin(app, TARGETDIR, user_login, autologin);
 
     return 0;

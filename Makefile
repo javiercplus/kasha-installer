@@ -36,11 +36,12 @@ SRCS_COMMON = src/core/main.c \
               src/core/country_data.c \
               src/ui/ui_partition.c \
               src/ui/ui_callbacks.c \
+              src/ui/ui_validation.c \
+              src/core/fstab_crypttab.c \
               src/core/hard_steps.c \
               src/core/step_base_system.c \
               src/core/step_config_system.c \
               src/core/step_bootloader.c \
-              src/core/flatpak-config.c \
               src/core/final_step.c \
               src/core/firts_filesystems.c \
               src/core/step_partition.c \
@@ -52,10 +53,12 @@ SRCS_COMMON = src/core/main.c \
               src/i18n/lang_it.c
 
 # -----------------------------------------------------------------------
-# Exclusive Void Linux module (xbps, repo keys, xbps-reconfigure...)
+# Exclusive Void Linux / Neko-Void modules (xbps, repo keys, rice_set...)
 # ONLY included in the normal build.
 # -----------------------------------------------------------------------
-SRCS_VOID = src/core/installer_steps_void.c
+SRCS_VOID = src/core/installer_steps_void.c \
+            src/core/neko_void.c \
+            src/core/flatpak-config.c
 
 # Desktop setup module (normal build only, skipped when NO_DESKTOP_TAB=1)
 SRCS_DESKTOP = src/core/desktops-setup.c

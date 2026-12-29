@@ -126,6 +126,8 @@ static const LangInfo lang_en = {
     .error_no_root = "Error: Root (/) partition not configured.",
     .error_usr_not_supported = "Error: /usr as separate partition is not supported!",
     .error_efi_partition = "Error: EFI System Partition (/boot/efi) required for EFI!",
+    .error_no_disk = "Please select a disk in Tab 1 first!",
+    .error_pass_mismatch = "Encryption passwords do not match or are empty!",
     
     // Window title
     .window_title = "Kasha Installer - Neko Void",
@@ -145,6 +147,7 @@ static const LangInfo lang_en = {
     .val_password_match = "User passwords do not match.",
     .val_root_pass      = "Please enter a root password.",
     .val_incomplete     = "Incomplete Configuration",
+    .val_duplicate_part = "Two mount points cannot use the same existing partition. Select 'NEW' or a different partition.",
 
     // Installation error popup
     .error_popup_title = "Installation Failed",

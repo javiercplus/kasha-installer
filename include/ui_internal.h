@@ -30,6 +30,10 @@ GtkWidget* create_desktop_page(AppData *app);
 void set_ui_finished(AppData *app);
 void set_ui_failed(AppData *app, const char *reason_key);
 
+/* ui_validation.c */
+const char* validate_tab(AppData *app, guint page_num);
+void show_validation_error(AppData *app, const char *msg);
+
 /* keyboard layouts (si están en country_data.h o similar, verifica) */
 const KbdLayout* get_keyboard_layouts(int *count);
 

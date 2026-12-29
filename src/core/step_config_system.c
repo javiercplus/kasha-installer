@@ -19,26 +19,12 @@
  * ------------------------------------------------------------------ */
 void config_sys_remove_live_user(AppData *app, const char *TARGETDIR) {
 #ifndef UNIVERSAL_BUILD
-    /* --- Void Linux: remove live packages with xbps-remove --- */
+    /* --- Void Linux / Neko-Void: remove live packages & live user (anon) --- */
     void_remove_live_packages(app, TARGETDIR);
+    neko_cleanup_live_user(app, TARGETDIR);
 #else
-    log_to_ui(app, "[Universal] Skipping xbps-remove of live packages (not a Void system).", 0.70);
+    log_to_ui(app, "[Universal] Skipping Void live package and user cleanup.", 0.70);
 #endif
-
-    // REMOVE LIVE USER FIRST (before creating new user to avoid UID conflicts)
-    // Use -f (--force) because /proc is bind-mounted from the live host where
-    // 'anon' (UID 1000) is actively running the live session. Without -f,
-    // userdel refuses to delete 'anon' and leaves UID 1000 occupied.
-    log_to_ui(app, "Removing live user (anon) from target system...", 0.72);
-    if (run_sync(app, "chroot %s userdel -rf anon 2>/dev/null || chroot %s userdel -f anon 2>/dev/null", TARGETDIR, TARGETDIR) != 0) {
-        log_to_ui(app, "WARNING: userdel anon failed, forcing removal...", 0.72);
-    }
-    run_sync(app, "chroot %s groupdel anon 2>/dev/null || true", TARGETDIR);
-    run_sync(app, "rm -rf %s/home/anon 2>/dev/null || true", TARGETDIR);
-    run_sync(app, "rm -f %s/var/spool/mail/anon 2>/dev/null || true", TARGETDIR);
-    run_sync(app, "rm -f %s/etc/sudoers.d/99-void-live 2>/dev/null || true", TARGETDIR);
-    run_sync(app, "sed -i 's|GETTY_ARGS=\"--noclear -a anon\"|GETTY_ARGS=\"--noclear\"|g' %s/etc/sv/agetty-tty1/conf", TARGETDIR);
-    run_sync(app, "rm -f %s/etc/polkit-1/rules.d/void-live.rules 2>/dev/null || true", TARGETDIR);
 
     // CLEANUP CLONED LIVE STATE
     log_to_ui(app, "Cleaning up machine-id and network state...", 0.73);
@@ -151,12 +137,21 @@ void config_sys_keyboard(AppData *app, const char *TARGETDIR) {
                      console_kmap, x11_layout,
                      strlen(x11_variant) ? x11_variant : "none");
 
+#ifndef UNIVERSAL_BUILD
     // 1. Console TTY keymap -> /etc/rc.conf (Runit/Void Linux)
     run_sync(app, "mkdir -p %s/etc", TARGETDIR);
     run_sync(app, "if grep -q '^KEYMAP=' %s/etc/rc.conf 2>/dev/null; then "
                    "sed -i 's/^KEYMAP=.*/KEYMAP=\"%s\"/' %s/etc/rc.conf; "
                    "else echo 'KEYMAP=\"%s\"' >> %s/etc/rc.conf; fi",
              TARGETDIR, console_kmap, TARGETDIR, console_kmap, TARGETDIR);
+#else
+    // 1. Console TTY keymap -> /etc/vconsole.conf (systemd / generic Linux)
+    run_sync(app, "mkdir -p %s/etc", TARGETDIR);
+    run_sync(app, "if grep -q '^KEYMAP=' %s/etc/vconsole.conf 2>/dev/null; then "
+                   "sed -i 's/^KEYMAP=.*/KEYMAP=%s/' %s/etc/vconsole.conf; "
+                   "else echo 'KEYMAP=%s' >> %s/etc/vconsole.conf; fi",
+             TARGETDIR, console_kmap, TARGETDIR, console_kmap, TARGETDIR);
+#endif
 
     // 2. X11 keyboard -> /etc/X11/xorg.conf.d/00-keyboard.conf
     run_sync(app, "mkdir -p %s/etc/X11/xorg.conf.d", TARGETDIR);
@@ -218,65 +213,45 @@ void config_sys_timezone(AppData *app, const char *TARGETDIR) {
  *  Must run BEFORE user creation so /etc/skel is populated.          *
  * ------------------------------------------------------------------ */
 #ifdef HAS_DESKTOP_TAB
+typedef void (*DesktopSetupFn)(AppData *app, const char *TARGETDIR);
+
 void config_sys_desktop_env(AppData *app, const char *TARGETDIR) {
-    /*
-     * INSTALL DESKTOP ENVIRONMENT — must run BEFORE user creation so that
-     * the desktop config copy can populate /etc/skel with the desktop
-     * dotfiles. useradd -m (below) will then copy those skel files into the
-     * new user's home directory automatically.
-     *
-     * When "local (default)" is checked nothing runs here: the live image
-     * is copied as-is (see step_install_base_system).
-     *
-     * The autologin configuration happens INSIDE the user-creation block
-     * further below, which runs AFTER this desktop install, so there is
-     * no risk of overwriting the autologin settings.
-     */
+    struct DesktopEntry {
+        const char *name;
+        GtkWidget *toggle;
+        DesktopSetupFn setup_fn;
+    };
+
+    const struct DesktopEntry desktop_table[] = {
+        { "local", app->chk_desktop_local, NULL       },
+        { "xfce",  app->chk_desktop_xfce,  void_xfce  },
+        { "niri",  app->chk_desktop_niri,  void_niri  },
+        { "kde",   app->chk_desktop_kde,   void_kde   },
+        { "icewm", app->chk_desktop_icewm, void_icewm },
+        { "i3",    app->chk_desktop_i3,    void_i3    },
+        { "jwm",   app->chk_desktop_jwm,   void_jwm   },
+        { "mate",  app->chk_desktop_mate,  void_mate  },
+        { "labwc", app->chk_desktop_labwc, void_labwc },
+        { "lxqt",  app->chk_desktop_lxqt,  void_lxqt  },
+    };
+
     g_free(app->selected_desktop);
     app->selected_desktop = NULL;
-    /* "local (default)" checked -> copy the live image as-is, no desktop
-     * install and no neko-desktops logic at all. */
-    if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(app->chk_desktop_local)))
-        app->selected_desktop = g_strdup("local");
-    else if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(app->chk_desktop_xfce)))
-        app->selected_desktop = g_strdup("xfce");
-    else if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(app->chk_desktop_niri)))
-        app->selected_desktop = g_strdup("niri");
-    else if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(app->chk_desktop_kde)))
-        app->selected_desktop = g_strdup("kde");
-    else if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(app->chk_desktop_icewm)))
-        app->selected_desktop = g_strdup("icewm");
-    else if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(app->chk_desktop_i3)))
-        app->selected_desktop = g_strdup("i3");
-    else if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(app->chk_desktop_jwm)))
-        app->selected_desktop = g_strdup("jwm");
-    else if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(app->chk_desktop_mate)))
-        app->selected_desktop = g_strdup("mate");
-    else if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(app->chk_desktop_labwc)))
-        app->selected_desktop = g_strdup("labwc");
-    else if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(app->chk_desktop_lxqt)))
-        app->selected_desktop = g_strdup("lxqt");
 
-    if (app->selected_desktop && strcmp(app->selected_desktop, "local") != 0) {
+    DesktopSetupFn selected_fn = NULL;
+    size_t count = sizeof(desktop_table) / sizeof(desktop_table[0]);
+    for (size_t i = 0; i < count; i++) {
+        if (desktop_table[i].toggle &&
+            gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(desktop_table[i].toggle))) {
+            app->selected_desktop = g_strdup(desktop_table[i].name);
+            selected_fn = desktop_table[i].setup_fn;
+            break;
+        }
+    }
+
+    if (selected_fn && app->selected_desktop) {
         log_to_ui_printf(app, "Installing desktop environment: %s", app->selected_desktop);
-        if (strcmp(app->selected_desktop, "xfce") == 0)
-            void_xfce(app, TARGETDIR);
-        else if (strcmp(app->selected_desktop, "niri") == 0)
-            void_niri(app, TARGETDIR);
-        else if (strcmp(app->selected_desktop, "kde") == 0)
-            void_kde(app, TARGETDIR);
-        else if (strcmp(app->selected_desktop, "icewm") == 0)
-            void_icewm(app, TARGETDIR);
-        else if (strcmp(app->selected_desktop, "i3") == 0)
-            void_i3(app, TARGETDIR);
-        else if (strcmp(app->selected_desktop, "jwm") == 0)
-            void_jwm(app, TARGETDIR);
-        else if (strcmp(app->selected_desktop, "mate") == 0)
-            void_mate(app, TARGETDIR);
-        else if (strcmp(app->selected_desktop, "labwc") == 0)
-            void_labwc(app, TARGETDIR);
-        else if (strcmp(app->selected_desktop, "lxqt") == 0)
-            void_lxqt(app, TARGETDIR);
+        selected_fn(app, TARGETDIR);
     }
 }
 #endif /* HAS_DESKTOP_TAB */
@@ -316,7 +291,10 @@ int config_sys_create_user(AppData *app, const char *TARGETDIR, const gchar *loc
         const char *all_groups[] = {
             "wheel", "floppy", "audio", "video", "cdrom", "optical",
             "storage", "network", "kvm", "input", "plugdev", "users",
-            "xbuilder", "render", "fuse", "disk", NULL
+#ifndef UNIVERSAL_BUILD
+            "xbuilder",
+#endif
+            "render", "fuse", "disk", NULL
         };
 
         for (int i = 0; all_groups[i] != NULL; i++) {
@@ -413,21 +391,6 @@ int config_sys_create_user(AppData *app, const char *TARGETDIR, const gchar *loc
         }
         log_to_ui_printf(app, "User %s created successfully.", user_login);
 
-        // Neko Void customizations
-        log_to_ui(app, "Applying Neko Void customizations...", 0.85);
-
-        // Add rice_set as autostart entry (script is already in the distro)
-        log_to_ui(app, "Creating rice_set autostart entry...", 0.86);
-        run_sync(app, "mkdir -p %s/home/%s/.config/autostart", TARGETDIR, user_login);
-        run_sync(app, "printf '[Desktop Entry]\\nType=Application\\nName=Rice Set\\nExec=/usr/bin/rice_set\\nX-MATE-Autostart-enabled=true\\n' > %s/home/%s/.config/autostart/rice_set.desktop", TARGETDIR, user_login);
-
-        // Copy themes if exists
-        run_sync(app, "mkdir -p %s/home/%s/.themes", TARGETDIR, user_login);
-        run_sync(app, "cp -rf /home/anon/.themes/* %s/home/%s/.themes/ 2>/dev/null || true", TARGETDIR, user_login);
-
-        //initialize the system repo of flatpak
-        configure_flatpak_repo(app, TARGETDIR);
-
 #ifndef UNIVERSAL_BUILD
         /* --- Void Linux: copy XBPS repository configuration --- */
         void_copy_xbpsd_config(app, TARGETDIR);
@@ -469,12 +432,10 @@ int config_sys_create_user(AppData *app, const char *TARGETDIR, const gchar *loc
             "chown -R %s:%s \"$USER_HOME\"'",
             TARGETDIR, locale, user_login, user_login, user_login);
 
-        // Comment out the xdg-user-dirs-update call inside rice_set so it
-        // does not overwrite the localized directory names just created.
-        log_to_ui(app, "Patching rice_set (disable xdg-user-dirs-update)...", 0.85);
-        run_sync(app,
-            "sed -i 's|^\\([[:space:]]*xdg-user-dirs-update.*\\)$|# \\1|' "
-            "%s/usr/bin/rice_set 2>/dev/null || true", TARGETDIR);
+#ifndef UNIVERSAL_BUILD
+        /* --- Neko-Void customizations (rice_set, themes, Flatpak repo) --- */
+        neko_apply_user_customizations(app, TARGETDIR, user_login);
+#endif
 
         // Fix ownership of user home directory
         run_sync(app, "chroot %s chown -R %s:%s /home/%s 2>/dev/null || true", TARGETDIR, user_login, user_login, user_login);
@@ -493,7 +454,8 @@ void config_sys_privileges(AppData *app, const char *TARGETDIR, const gchar *use
     if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(app->radio_priv_doas))) {
         log_to_ui(app, "Configuring doas (lightweight privilege manager)...", 0.88);
 
-        // 1. Prevent sudo from being pulled as a dependency
+#ifndef UNIVERSAL_BUILD
+        // 1. Prevent sudo from being pulled as a dependency (Void XBPS)
         run_sync(app, "mkdir -p %s/etc/xbps.d", TARGETDIR);
         run_sync(app, "if ! grep -q 'ignorepkg=sudo' %s/etc/xbps.d/10-ignore.conf 2>/dev/null; then "
                        "echo 'ignorepkg=sudo' >> %s/etc/xbps.d/10-ignore.conf; fi",
@@ -501,13 +463,18 @@ void config_sys_privileges(AppData *app, const char *TARGETDIR, const gchar *use
 
         // 2. Install opendoas
         run_sync(app, "chroot %s xbps-install -Sy --repository=https://repo-de.voidlinux.org/current/ opendoas", TARGETDIR);
+#else
+        log_to_ui(app, "[Universal] Configuring doas.conf (ensure opendoas is pre-installed in base image).", 0.88);
+#endif
 
         // 3. Configure doas.conf
         run_sync(app, "printf '# doas configuration\npermit persist keepenv :wheel\n' > %s/etc/doas.conf", TARGETDIR);
         run_sync(app, "chmod 0400 %s/etc/doas.conf", TARGETDIR);
 
+#ifndef UNIVERSAL_BUILD
         // 4. Remove sudo (will be ignored by xbps from now on)
         run_sync(app, "chroot %s xbps-remove -Ry sudo", TARGETDIR);
+#endif
 
         // Still write sudoers as fallback
         run_sync(app, "mkdir -p %s/etc/sudoers.d", TARGETDIR);
@@ -516,7 +483,12 @@ void config_sys_privileges(AppData *app, const char *TARGETDIR, const gchar *use
     } else {
         // Traditional sudo
         log_to_ui(app, "Configuring sudo...", 0.88);
+#ifndef UNIVERSAL_BUILD
         run_sync(app, "chroot %s xbps-install -Sy --repository=https://repo-de.voidlinux.org/current/ sudo", TARGETDIR);
+#else
+        log_to_ui(app, "[Universal] Configuring sudoers (ensure sudo is pre-installed in base image).", 0.88);
+#endif
+        run_sync(app, "mkdir -p %s/etc/sudoers.d", TARGETDIR);
         run_sync(app, "echo '%%wheel ALL=(ALL:ALL) ALL' > %s/etc/sudoers.d/wheel", TARGETDIR);
         run_sync(app, "chmod 0440 %s/etc/sudoers.d/wheel", TARGETDIR);
     }
@@ -562,8 +534,13 @@ void config_sys_autologin(AppData *app, const char *TARGETDIR, const gchar *user
          * from the live system resolves to /etc/sv/sddm on the LIVE host,
          * which may not have SDDM installed -> false negative -> autologin
          * silently skipped.  test -L only checks the symlink itself. */
+#ifndef UNIVERSAL_BUILD
         int sddm_enabled    = (run_sync(app, "test -L %s/etc/runit/runsvdir/default/sddm",    TARGETDIR) == 0);
         int lightdm_enabled = (run_sync(app, "test -L %s/etc/runit/runsvdir/default/lightdm", TARGETDIR) == 0);
+#else
+        int sddm_enabled    = (run_sync(app, "chroot %s command -v sddm >/dev/null 2>&1 || test -d %s/etc/sddm.conf.d", TARGETDIR, TARGETDIR) == 0);
+        int lightdm_enabled = (!sddm_enabled && access(lightdm_conf_path, F_OK) == 0);
+#endif
 
         if (sddm_enabled) {
             log_to_ui(app, "Configuring SDDM autologin...", 0.87);

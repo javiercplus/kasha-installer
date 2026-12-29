@@ -329,20 +329,34 @@ int void_install_rootfs_base(AppData *app, const char *TARGETDIR) {
  *  The base set (BASE_PACKAGES) is installed by the rootfs bootstrap. *
  * ------------------------------------------------------------------ */
 void void_install_desktop_packages(AppData *app, const char *TARGETDIR, const char *desktop) {
+    static const struct {
+        const char *name;
+        const char *packages;
+    } desktop_pkgs[] = {
+        { "xfce",     XFCE_PACKAGES     },
+        { "niri",     NIRI_PACKAGES     },
+        { "kde",      KDE_PACKAGES      },
+        { "icewm",    ICEWM_PACKAGES    },
+        { "mate",     MATE_PACKAGES     },
+        { "labwc",    LABWC_PACKAGES    },
+        { "lxqt",     LXQT_PACKAGES     },
+        { "i3",       I3_PACKAGES       },
+        { "jwm",      JWM_PACKAGES      },
+        { "lxde",     LXDE_PACKAGES     },
+        { "cinnamon", CINNAMON_PACKAGES },
+        { "swayfx",   SWAYFX_PACKAGES   },
+    };
+
     const char *pkgs = NULL;
-    if      (desktop && strcmp(desktop, "xfce")   == 0) pkgs = XFCE_PACKAGES;
-    else if (desktop && strcmp(desktop, "niri")   == 0) pkgs = NIRI_PACKAGES;
-    else if (desktop && strcmp(desktop, "kde")    == 0) pkgs = KDE_PACKAGES;
-    else if (desktop && strcmp(desktop, "icewm") == 0) pkgs = ICEWM_PACKAGES;
-    else if (desktop && strcmp(desktop, "mate")   == 0) pkgs = MATE_PACKAGES;
-    else if (desktop && strcmp(desktop, "labwc")  == 0) pkgs = LABWC_PACKAGES;
-    else if (desktop && strcmp(desktop, "lxqt")   == 0) pkgs = LXQT_PACKAGES;
-    else if (desktop && strcmp(desktop, "i3")     == 0) pkgs = I3_PACKAGES;
-    else if (desktop && strcmp(desktop, "jwm")    == 0) pkgs = JWM_PACKAGES;
-    else if (desktop && strcmp(desktop, "lxde")   == 0) pkgs = LXDE_PACKAGES;
-    else if (desktop && strcmp(desktop, "cinnamon") == 0) pkgs = CINNAMON_PACKAGES;
-    else if (desktop && strcmp(desktop, "swayfx") == 0) pkgs = SWAYFX_PACKAGES;
-    else {
+    if (desktop) {
+        for (size_t i = 0; i < sizeof(desktop_pkgs) / sizeof(desktop_pkgs[0]); i++) {
+            if (strcmp(desktop, desktop_pkgs[i].name) == 0) {
+                pkgs = desktop_pkgs[i].packages;
+                break;
+            }
+        }
+    }
+    if (!pkgs) {
         log_to_ui_printf(app, "ERROR: unknown desktop '%s' — skipping package install.",
                          desktop ? desktop : "(null)");
         return;

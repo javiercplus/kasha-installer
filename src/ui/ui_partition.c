@@ -32,8 +32,8 @@ static const char* get_part_loc(const char *key, AppData *app) {
     if (strcmp(key, "update") == 0) return li->dialog_update;
     if (strcmp(key, "add") == 0) return li->save;
     if (strcmp(key, "cancel") == 0) return li->cancel;
-    if (strcmp(key, "error_no_disk") == 0) return "Please select a disk in Tab 1 first!";
-    if (strcmp(key, "error_pass_mismatch") == 0) return "Encryption passwords do not match or are empty!";
+    if (strcmp(key, "error_no_disk") == 0) return li->error_no_disk;
+    if (strcmp(key, "error_pass_mismatch") == 0) return li->error_pass_mismatch;
     return key;
 }
 
@@ -354,12 +354,13 @@ void show_partition_dialog(AppData *app, PartitionConfig *edit_conf) {
             gtk_combo_box_set_active(GTK_COMBO_BOX(combo_part), found_idx);
         
         // FS
-        if (strcmp(edit_conf->fstype, "ext4") == 0) gtk_combo_box_set_active(GTK_COMBO_BOX(combo_fs), 0);
-        else if (strcmp(edit_conf->fstype, "btrfs") == 0) gtk_combo_box_set_active(GTK_COMBO_BOX(combo_fs), 1);
-        else if (strcmp(edit_conf->fstype, "xfs") == 0) gtk_combo_box_set_active(GTK_COMBO_BOX(combo_fs), 2);
-        else if (strcmp(edit_conf->fstype, "f2fs") == 0) gtk_combo_box_set_active(GTK_COMBO_BOX(combo_fs), 3);
-        else if (strcmp(edit_conf->fstype, "vfat") == 0) gtk_combo_box_set_active(GTK_COMBO_BOX(combo_fs), 4);
-        else if (strcmp(edit_conf->fstype, "swap") == 0) gtk_combo_box_set_active(GTK_COMBO_BOX(combo_fs), 5);
+        static const char *fs_names[] = { "ext4", "btrfs", "xfs", "f2fs", "vfat", "swap" };
+        for (size_t i = 0; i < sizeof(fs_names) / sizeof(fs_names[0]); i++) {
+            if (strcmp(edit_conf->fstype, fs_names[i]) == 0) {
+                gtk_combo_box_set_active(GTK_COMBO_BOX(combo_fs), (gint)i);
+                break;
+            }
+        }
 
         if (strcmp(edit_conf->fstype, "swap") == 0)
             gtk_entry_set_text(GTK_ENTRY(entry_mp_w), "[SWAP]");

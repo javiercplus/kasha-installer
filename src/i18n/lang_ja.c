@@ -126,6 +126,8 @@ static const LangInfo lang_ja = {
     .error_no_root = "エラー: ルート (/) パーティションが設定されていません。",
     .error_usr_not_supported = "エラー: /usrは別パーティションとしてサポートされていません!",
     .error_efi_partition = "エラー: EFIにはEFIシステムパーティション (/boot/efi) が必要です!",
+    .error_no_disk = "最初にタブ1でディスクを選択してください！",
+    .error_pass_mismatch = "暗号化パスワードが一致しないか、空です！",
 
     // Window title
     .window_title = "Kasha インストーラー - Neko Void",
@@ -145,6 +147,7 @@ static const LangInfo lang_ja = {
     .val_password_match = "ユーザーパスワードが一致しません。",
     .val_root_pass      = "rootパスワードを入力してください。",
     .val_incomplete     = "設定が不完全です",
+    .val_duplicate_part = "2つのマウントポイントで同じ既存パーティションを使用できません。'NEW' または別のパーティションを選択してください。",
 
     // Installation error popup
     .error_popup_title = "インストール失敗",

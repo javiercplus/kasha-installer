@@ -284,6 +284,9 @@ void install_base_cleanup_live(AppData *app, const char *TARGETDIR);
 void install_base_mount_vfs(AppData *app, const char *TARGETDIR);
 void install_base_crypto(AppData *app, const char *TARGETDIR);
 void install_base_initramfs(AppData *app, const char *TARGETDIR);
+#ifdef UNIVERSAL_BUILD
+void universal_rebuild_initramfs(AppData *app, const char *TARGETDIR);
+#endif
 
 // step_config_system.c  (helpers for step_configure_system)
 void config_sys_remove_live_user(AppData *app, const char *TARGETDIR);
@@ -305,11 +308,20 @@ void bootloader_setup_os_prober(AppData *app, const char *TARGETDIR, const char 
 void bootloader_cleanup_os_prober(AppData *app);
 void bootloader_dracut_luks(AppData *app, const char *TARGETDIR);
 
-// flatpak-config.c
+#ifndef UNIVERSAL_BUILD
+#define KASHA_BOOTLOADER_ID "NekoVoid"
+#else
+#define KASHA_BOOTLOADER_ID "Linux"
+#endif
+
+// flatpak-config.c & neko_void.c  (normal build only, NOT in UNIVERSAL_BUILD)
+#ifndef UNIVERSAL_BUILD
 void configure_flatpak_repo(AppData *app, const char *TARGETDIR);
+void neko_cleanup_live_files(AppData *app, const char *TARGETDIR);
+void neko_cleanup_live_user(AppData *app, const char *TARGETDIR);
+void neko_apply_user_customizations(AppData *app, const char *TARGETDIR, const gchar *user_login);
 
 // installer_steps_void.c  (normal build only, NOT in UNIVERSAL_BUILD)
-#ifndef UNIVERSAL_BUILD
 void void_install_crypto_packages(AppData *app, const char *TARGETDIR);
 void void_copy_xbps_keys(AppData *app, const char *TARGETDIR);
 void void_reconfigure_base(AppData *app, const char *TARGETDIR);

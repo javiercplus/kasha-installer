@@ -128,6 +128,9 @@ const char* get_loc(const char *key, int lang) {
     if (strcmp(key, "val_password_match") == 0) return li->val_password_match;
     if (strcmp(key, "val_root_pass")      == 0) return li->val_root_pass;
     if (strcmp(key, "val_incomplete")     == 0) return li->val_incomplete;
+    if (strcmp(key, "val_duplicate_part") == 0) return li->val_duplicate_part;
+    if (strcmp(key, "error_no_disk")      == 0) return li->error_no_disk;
+    if (strcmp(key, "error_pass_mismatch")== 0) return li->error_pass_mismatch;
 
     // Installation error popup
     if (strcmp(key, "error_popup_title")  == 0) return li->error_popup_title;

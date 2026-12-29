@@ -70,8 +70,9 @@ void install_base_cleanup_live(AppData *app, const char *TARGETDIR) {
     log_to_ui(app, "Cleaning up live image files...", 0.4);
     run_sync(app, "rm -f %s/etc/motd", TARGETDIR);
     run_sync(app, "rm -f %s/etc/issue", TARGETDIR);
-    run_sync(app, "rm -f %s/usr/sbin/void-installer", TARGETDIR);
-    run_sync(app, "rm -f %s/etc/sddm.conf", TARGETDIR);
+#ifndef UNIVERSAL_BUILD
+    neko_cleanup_live_files(app, TARGETDIR);
+#endif
     run_sync(app, "rmdir %s/mnt/target 2>/dev/null", TARGETDIR);
 }
 
@@ -126,7 +127,38 @@ void install_base_crypto(AppData *app, const char *TARGETDIR) {
  *  find its root ("no carga initramfs"). Same approach as the rootfs *
  *  path (rootfs-base.c).                                             *
  * ------------------------------------------------------------------ */
+#ifdef UNIVERSAL_BUILD
+void universal_rebuild_initramfs(AppData *app, const char *TARGETDIR) {
+    run_sync(app, "chroot %s sh -c 'for kver in $(ls /usr/lib/modules/ 2>/dev/null); do depmod -a \"$kver\"; done'", TARGETDIR);
+
+    if (run_sync(app, "chroot %s command -v dracut >/dev/null 2>&1", TARGETDIR) == 0) {
+        run_sync(app, "mkdir -p %s/etc/dracut.conf.d", TARGETDIR);
+        run_sync(app, "echo 'hostonly=no' > %s/etc/dracut.conf.d/01-kasha.conf", TARGETDIR);
+        run_sync(app, "echo 'add_drivers+=\" ahci xfs \"' >> %s/etc/dracut.conf.d/01-kasha.conf", TARGETDIR);
+        gboolean has_crypto = FALSE;
+        GSList *chk = app->part_config_list;
+        while(chk) {
+            if(((PartitionConfig*)chk->data)->encrypt) has_crypto = TRUE;
+            chk = chk->next;
+        }
+        if (has_crypto) {
+            run_sync(app, "echo 'add_dracutmodules+=\" crypt dm lvm \"' >> %s/etc/dracut.conf.d/01-kasha.conf", TARGETDIR);
+        }
+        run_sync(app, "chroot %s sh -c 'for kver in $(ls /usr/lib/modules/); do "
+                 "dracut --no-hostonly --add-drivers \"ahci xfs\" --force "
+                 "/boot/initramfs-${kver}.img ${kver}; done'", TARGETDIR);
+    } else if (run_sync(app, "chroot %s command -v mkinitcpio >/dev/null 2>&1", TARGETDIR) == 0) {
+        run_sync(app, "chroot %s mkinitcpio -P", TARGETDIR);
+    } else if (run_sync(app, "chroot %s command -v update-initramfs >/dev/null 2>&1", TARGETDIR) == 0) {
+        run_sync(app, "chroot %s update-initramfs -u -k all", TARGETDIR);
+    } else {
+        log_to_ui(app, "[Universal] No known initramfs generator found; skipping rebuild.", 0.63);
+    }
+}
+#endif
+
 void install_base_initramfs(AppData *app, const char *TARGETDIR) {
+#ifndef UNIVERSAL_BUILD
     run_sync(app, "mkdir -p %s/etc/dracut.conf.d", TARGETDIR);
     run_sync(app, "echo 'hostonly=no' > %s/etc/dracut.conf.d/01-neko.conf", TARGETDIR);
     run_sync(app, "echo 'add_drivers+=\" ahci \"' >> %s/etc/dracut.conf.d/01-neko.conf", TARGETDIR);
@@ -157,10 +189,10 @@ void install_base_initramfs(AppData *app, const char *TARGETDIR) {
              "dracut --no-hostonly --add-drivers \"ahci xfs\" --force "
              "/boot/initramfs-${kver}.img ${kver}; done'", TARGETDIR);
 
-#ifndef UNIVERSAL_BUILD
     /* --- Void Linux: reconfigure base packages with xbps-reconfigure --- */
     void_reconfigure_base(app, TARGETDIR);
 #else
-    log_to_ui(app, "[Universal] Rebuilding done \u2014 initramfs is generic (ahci).", 0.63);
+    log_to_ui(app, "[Universal] Rebuilding initramfs...", 0.6);
+    universal_rebuild_initramfs(app, TARGETDIR);
 #endif
 }

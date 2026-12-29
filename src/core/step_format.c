@@ -4,6 +4,53 @@
 #include "neko_installer.h"
 #include <stdio.h>
 #include <unistd.h>
+
+static const char* get_mkfs_cmd(const char *fstype) {
+    static const struct {
+        const char *fstype;
+        const char *cmd;
+    } fs_table[] = {
+        { "ext4",  "mkfs.ext4 -F"    },
+        { "btrfs", "mkfs.btrfs -f"   },
+        { "xfs",   "mkfs.xfs -f"     },
+        { "f2fs",  "mkfs.f2fs -f"    },
+        { "vfat",  "mkfs.vfat -F32"  },
+        { "swap",  "mkswap"          },
+    };
+    if (!fstype) return NULL;
+    for (size_t i = 0; i < sizeof(fs_table) / sizeof(fs_table[0]); i++) {
+        if (strcmp(fstype, fs_table[i].fstype) == 0)
+            return fs_table[i].cmd;
+    }
+    return NULL;
+}
+
+static int format_partition_device(AppData *app, const PartitionConfig *conf) {
+    int wait_tries = 0;
+    while (access(conf->device, F_OK) != 0 && wait_tries < 10) {
+        log_to_ui_printf(app, "Waiting for %s to appear... (%d/10)", conf->device, wait_tries + 1);
+        sleep(1);
+        wait_tries++;
+    }
+    if (access(conf->device, F_OK) != 0) {
+        log_to_ui_printf(app, "ERROR: Device %s does not exist!", conf->device);
+        return -1;
+    }
+
+    run_sync(app, "umount -f %s 2>/dev/null || true", conf->device);
+    run_sync(app, "swapoff %s 2>/dev/null || true", conf->device);
+    run_sync(app, "wipefs -af %s 2>/dev/null || true", conf->device);
+
+    if (strcmp(conf->fstype, "f2fs") == 0) {
+        run_sync(app, "modprobe f2fs 2>/dev/null || true");
+    }
+
+    const char *fs_cmd = get_mkfs_cmd(conf->fstype);
+    if (fs_cmd && run_sync(app, "%s %s", fs_cmd, conf->device) != 0) {
+        return -1;
+    }
+    return 0;
+}
 #include <string.h>
 #include <sys/stat.h>
 int step_format_and_mount(AppData *app, const char *TARGETDIR) {
@@ -106,41 +153,10 @@ int step_format_and_mount(AppData *app, const char *TARGETDIR) {
 
         if (strcmp(conf->mountpoint, "/") == 0) {
             if (conf->format) {
-                gchar *fs_cmd = NULL;
                 log_to_ui_printf(app, "Formatting Root %s as %s...", conf->device, conf->fstype);
-
-                // Wait for device node to appear (kernel may still be creating it)
-                int wait_tries = 0;
-                while (access(conf->device, F_OK) != 0 && wait_tries < 10) {
-                    log_to_ui_printf(app, "Waiting for %s to appear... (%d/10)", conf->device, wait_tries + 1);
-                    sleep(1);
-                    wait_tries++;
-                }
-                if (access(conf->device, F_OK) != 0) {
-                    log_to_ui_printf(app, "ERROR: Device %s does not exist!", conf->device);
+                if (format_partition_device(app, conf) != 0) {
+                    log_to_ui(app, "ERROR: Formatting failed!", 0.0);
                     return -1;
-                }
-
-                // Ensure partition is not busy (unmount + swapoff just in case)
-                run_sync(app, "umount -f %s 2>/dev/null || true", conf->device);
-                run_sync(app, "swapoff %s 2>/dev/null || true", conf->device);
-
-                // Wipe old filesystem signatures before formatting
-                run_sync(app, "wipefs -af %s 2>/dev/null || true", conf->device);
-
-                if (strcmp(conf->fstype, "ext4") == 0) fs_cmd = "mkfs.ext4 -F";
-                else if (strcmp(conf->fstype, "btrfs") == 0) fs_cmd = "mkfs.btrfs -f";
-                else if (strcmp(conf->fstype, "xfs") == 0) fs_cmd = "mkfs.xfs -f";
-                else if (strcmp(conf->fstype, "f2fs") == 0) {
-                    run_sync(app, "modprobe f2fs 2>/dev/null || true");
-                    fs_cmd = "mkfs.f2fs -f";
-                }
-
-                if (fs_cmd) {
-                    if (run_sync(app, "%s %s", fs_cmd, conf->device) != 0) {
-                        log_to_ui(app, "ERROR: Formatting failed!", 0.0);
-                        return -1;
-                    }
                 }
             }
 
@@ -167,46 +183,12 @@ int step_format_and_mount(AppData *app, const char *TARGETDIR) {
         if (strcmp(conf->fstype, "ntfs") == 0) { l = l->next; continue; }
 
         if (strcmp(conf->mountpoint, "/") != 0) {
-            gchar *fs_cmd = NULL;
-
             // 2.1 Format
             if (conf->format) {
                 log_to_ui_printf(app, "Formatting %s...", conf->mountpoint);
-
-                // Wait for device node to appear
-                int wait_tries = 0;
-                while (access(conf->device, F_OK) != 0 && wait_tries < 10) {
-                    log_to_ui_printf(app, "Waiting for %s to appear... (%d/10)", conf->device, wait_tries + 1);
-                    sleep(1);
-                    wait_tries++;
-                }
-                if (access(conf->device, F_OK) != 0) {
-                    log_to_ui_printf(app, "ERROR: Device %s does not exist!", conf->device);
+                if (format_partition_device(app, conf) != 0) {
+                    log_to_ui_printf(app, "ERROR: Formatting %s failed!", conf->mountpoint);
                     return -1;
-                }
-
-                // Ensure partition is not busy
-                run_sync(app, "umount -f %s 2>/dev/null || true", conf->device);
-                run_sync(app, "swapoff %s 2>/dev/null || true", conf->device);
-
-                // Wipe old filesystem signatures before formatting
-                run_sync(app, "wipefs -af %s 2>/dev/null || true", conf->device);
-
-                if (strcmp(conf->fstype, "ext4") == 0) fs_cmd = "mkfs.ext4 -F";
-                else if (strcmp(conf->fstype, "btrfs") == 0) fs_cmd = "mkfs.btrfs -f";
-                else if (strcmp(conf->fstype, "xfs") == 0) fs_cmd = "mkfs.xfs -f";
-                else if (strcmp(conf->fstype, "f2fs") == 0) {
-                    run_sync(app, "modprobe f2fs 2>/dev/null || true");
-                    fs_cmd = "mkfs.f2fs -f";
-                }
-                else if (strcmp(conf->fstype, "vfat") == 0) fs_cmd = "mkfs.vfat -F32";
-                else if (strcmp(conf->fstype, "swap") == 0) fs_cmd = "mkswap";
-
-                if (fs_cmd) {
-                    if (run_sync(app, "%s %s", fs_cmd, conf->device) != 0) {
-                        log_to_ui_printf(app, "ERROR: Formatting %s failed!", conf->mountpoint);
-                        return -1;
-                    }
                 }
             }
 

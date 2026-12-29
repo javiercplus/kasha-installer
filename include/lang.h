@@ -125,6 +125,8 @@ typedef struct {
     const char *error_no_root;
     const char *error_usr_not_supported;
     const char *error_efi_partition;
+    const char *error_no_disk;
+    const char *error_pass_mismatch;
     
     // Window title
     const char *window_title;
@@ -144,6 +146,7 @@ typedef struct {
     const char *val_password_match;
     const char *val_root_pass;
     const char *val_incomplete;
+    const char *val_duplicate_part;
 
     // Installation error popup
     const char *error_popup_title;

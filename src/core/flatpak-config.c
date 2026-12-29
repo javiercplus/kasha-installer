@@ -6,6 +6,7 @@
  * Sets up a bare-user-only OSTree repo so Flatpak works out of the box
  * on the installed system without needing network access at first boot.
  */
+#ifndef UNIVERSAL_BUILD
 #include "neko_installer.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -60,3 +61,4 @@ void configure_flatpak_repo(AppData *app, const char *TARGETDIR) {
 
     log_to_ui(app, "[Flatpak] Remotes configured.", -1);
 }
+#endif /* !UNIVERSAL_BUILD */
